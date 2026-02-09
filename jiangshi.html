@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>植物大战僵尸 - 班级小组 PK</title>
+    <style>
+        :root {
+            --lanes: 5;
+            --cells: 9;
+            --lawn-green: #6B8E23;
+            --lawn-dark: #556B2F;
+            --house-brown: #8B4513;
+            --sky-blue: #87CEEB;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(180deg, #87CEEB 0%, #98D8E8 30%, #6B8E23 35%, #556B2F 100%);
+            font-family: 'Microsoft YaHei', 'SimHei', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        .header {
+            width: 100%;
+            max-width: 1200px;
+            padding: 12px 16px;
+            background: linear-gradient(180deg, #2d5016 0%, #1a3009 100%);
+            border: 4px solid #5d4037;
+            border-radius: 12px;
+            margin: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            box-shadow: 0 6px 0 #3e2723, inset 0 1px 0 rgba(255,255,255,0.2);
+        }
+
+        .header-title {
+            color: #ffeb3b;
+            font-size: 22px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #333;
+            margin-right: 8px;
+        }
+
+        .lane-btns {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+        }
+        .lane-btns span {
+            color: #fff;
+            font-size: 14px;
+            margin-right: 4px;
+        }
+        .header button {
+            padding: 10px 18px;
+            font-size: 15px;
+            cursor: pointer;
+            border-radius: 8px;
+            border: 2px solid #5d4037;
+            font-weight: bold;
+            text-shadow: 1px 1px 1px rgba(0,0,0,0.5);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .header button:active { transform: scale(0.96); }
+        .btn-lane {
+            background: linear-gradient(180deg, #8bc34a 0%, #689f38 100%);
+            color: #fff;
+            min-width: 36px;
+        }
+        .btn-lane.active {
+            background: linear-gradient(180deg, #ffeb3b 0%, #f9a825 100%);
+            color: #333;
+            box-shadow: 0 0 0 2px #fff;
+        }
+        .btn-random {
+            background: linear-gradient(180deg, #2196F3 0%, #1565c0 100%);
+            color: #fff;
+        }
+        .btn-restart {
+            background: linear-gradient(180deg, #f44336 0%, #c62828 100%);
+            color: #fff;
+        }
+        .hint {
+            color: #b0ffb0;
+            font-size: 13px;
+            margin-left: 8px;
+        }
+
+        #game-board {
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 10px 20px;
+            background: linear-gradient(90deg,
+                var(--house-brown) 0%,
+                #a0522d 5%,
+                var(--lawn-green) 8%,
+                var(--lawn-dark) 100%);
+            background-size: 100% 100%;
+            border: 6px solid #5d4037;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            min-height: 420px;
+            box-shadow: 0 8px 0 #3e2723, inset 0 0 80px rgba(0,0,0,0.15);
+            overflow: hidden;
+        }
+
+        /* 每条赛道：草地条纹感 */
+        .lane {
+            flex: 1;
+            min-height: 72px;
+            display: grid;
+            grid-template-columns: 100px repeat(var(--cells), 1fr);
+            align-items: center;
+            position: relative;
+            border-bottom: 3px solid rgba(0,0,0,0.25);
+            overflow: visible;
+            background: repeating-linear-gradient(
+                90deg,
+                var(--lawn-green) 0px,
+                var(--lawn-green) 2px,
+                var(--lawn-dark) 2px,
+                var(--lawn-dark) 4px
+            );
+        }
+        .lane:last-child { border-bottom: none; }
+
+        /* 每格草地 */
+        .cell {
+            position: relative;
+            height: 100%;
+            min-height: 72px;
+            border-right: 1px solid rgba(0,0,0,0.15);
+        }
+
+        /* 植物区（最左一格） */
+        .plant-cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(139, 69, 19, 0.25);
+            border-right: 3px solid #5d4037;
+        }
+
+        .actor {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            transition: left 0.35s ease-out;
+            z-index: 10;
+        }
+        .actor img {
+            width: 70px;
+            height: 70px;
+            object-fit: contain;
+            pointer-events: none;
+        }
+        .plant {
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 12;
+        }
+        .plant:not(.eaten):hover { filter: brightness(1.15); }
+        .zombie {
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 11;
+        }
+        .zombie:not(.dead):hover { filter: brightness(1.1); }
+
+        .eaten {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .dead {
+            filter: grayscale(1) brightness(0.6);
+            transform: translateY(-50%) rotate(-15deg);
+            pointer-events: none;
+        }
+
+        /* 血条在僵尸头顶 */
+        .hp-bar {
+            position: absolute;
+            left: 100%;
+            top: 50%;
+            transform: translateY(-50%);
+            margin-left: 6px;
+            width: 60px;
+            height: 10px;
+            display: flex;
+            gap: 2px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 4px;
+            padding: 2px;
+            z-index: 15;
+        }
+        .hp-segment {
+            flex: 1;
+            background: #e53935;
+            border-radius: 2px;
+            transition: background 0.2s;
+        }
+        .hp-segment.empty { background: #424242; }
+
+        /* 豌豆子弹 */
+        .pea {
+            position: absolute;
+            width: 22px;
+            height: 22px;
+            background: radial-gradient(circle at 30% 30%, #9ccc65, #558b2f);
+            border: 2px solid #33691e;
+            border-radius: 50%;
+            z-index: 8;
+            box-shadow: inset -1px -1px 3px rgba(0,0,0,0.3), 0 0 4px rgba(0,0,0,0.2);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <span class="header-title">🌻 植物大战僵尸 · 小组 PK</span>
+        <div class="lane-btns">
+            <span>赛道数：</span>
+            <button class="btn-lane" data-lanes="1">1</button>
+            <button class="btn-lane" data-lanes="2">2</button>
+            <button class="btn-lane" data-lanes="3">3</button>
+            <button class="btn-lane" data-lanes="4">4</button>
+            <button class="btn-lane" data-lanes="5">5</button>
+            <button class="btn-lane" data-lanes="6">6</button>
+            <button class="btn-lane" data-lanes="7">7</button>
+        </div>
+        <button class="btn-random" onclick="randomizeAssets()">随机分配</button>
+        <button class="btn-restart" onclick="restartGame()">重启游戏</button>
+        <span class="hint">点击植物=攻击 | 点击僵尸=前进</span>
+    </div>
+
+    <div id="game-board"></div>
+
+<script>
+    const STORAGE_KEY = 'pvz_class_pk_data';
+    const MAX_POS = 9;   // 0=最左(吃植物) 到 9=最右
+    const MAX_HP = 5;
+
+    let laneCount = 5;
+    let laneData = [];
+    const board = document.getElementById('game-board');
+
+    function loadSaved() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return false;
+            const data = JSON.parse(raw);
+            laneCount = Math.min(7, Math.max(1, data.laneCount || 5));
+            laneData = data.lanes || [];
+            if (laneData.length !== laneCount) {
+                initLanes(laneCount);
+            }
+            return true;
+        } catch (e) { return false; }
+    }
+
+    function save() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            laneCount,
+            lanes: laneData
+        }));
+    }
+
+    function getPlantImgName(idx) { return `植物${idx}.png`; }
+    function getZombieImgName(idx) { return `僵尸${idx}.png`; }
+
+    function shuffle(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+    }
+
+    function initLanes(count) {
+        laneCount = count;
+        const plantOrder = shuffle([1,2,3,4,5,6,7]);
+        const zombieOrder = shuffle([1,2,3,4,5,6,7]);
+        laneData = [];
+        for (let i = 0; i < count; i++) {
+            laneData.push({
+                zombiePos: MAX_POS,
+                zombieHP: MAX_HP,
+                isZombieDead: false,
+                isPlantEaten: false,
+                plantImg: getPlantImgName(plantOrder[i % 7]),
+                zombieImg: getZombieImgName(zombieOrder[i % 7])
+            });
+        }
+        save();
+    }
+
+    function randomizeAssets() {
+        const plantOrder = shuffle([1,2,3,4,5,6,7]);
+        const zombieOrder = shuffle([1,2,3,4,5,6,7]);
+        laneData.forEach((lane, i) => {
+            lane.plantImg = getPlantImgName(plantOrder[i % 7]);
+            lane.zombieImg = getZombieImgName(zombieOrder[i % 7]);
+        });
+        save();
+        render();
+        updateLaneButtons();
+    }
+
+    function setLanes(count) {
+        if (laneData.length === count) return;
+        initLanes(count);
+        render();
+        updateLaneButtons();
+    }
+
+    function updateLaneButtons() {
+        document.querySelectorAll('.btn-lane').forEach(btn => {
+            const n = parseInt(btn.getAttribute('data-lanes'), 10);
+            btn.classList.toggle('active', n === laneCount);
+        });
+    }
+
+    function restartGame() {
+        if (!confirm('确定开始新一局？当前进度将清空。')) return;
+        initLanes(laneCount);
+        render();
+        updateLaneButtons();
+    }
+
+    function render() {
+        board.innerHTML = '';
+        board.style.setProperty('--lanes', laneCount);
+        board.style.setProperty('--cells', MAX_POS + 1);
+
+        for (let i = 0; i < laneCount; i++) {
+            const lane = laneData[i];
+            const laneEl = document.createElement('div');
+            laneEl.className = 'lane';
+            laneEl.dataset.laneIndex = String(i);
+
+            // 植物格
+            const plantCell = document.createElement('div');
+            plantCell.className = 'plant-cell cell';
+            const plantDiv = document.createElement('div');
+            plantDiv.className = `actor plant ${lane.isPlantEaten ? 'eaten' : ''}`;
+            plantDiv.dataset.laneIndex = String(i);
+            plantDiv.innerHTML = `<img src="${lane.plantImg}" alt="植物">`;
+            plantDiv.onclick = function(e) {
+                const idx = parseInt(e.currentTarget.dataset.laneIndex, 10);
+                plantAttack(idx);
+            };
+            plantCell.appendChild(plantDiv);
+            laneEl.appendChild(plantCell);
+
+            // 草地格
+            for (let c = 0; c <= MAX_POS; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                laneEl.appendChild(cell);
+            }
+
+            // 僵尸（死亡则不渲染，直接消失）
+            if (!lane.isZombieDead) {
+                const zombieDiv = document.createElement('div');
+                zombieDiv.className = 'actor zombie';
+                zombieDiv.dataset.laneIndex = String(i);
+                const pct = 100 * (lane.zombiePos + 1) / (MAX_POS + 2);
+                zombieDiv.style.left = `calc(${pct}% - 35px)`;
+                zombieDiv.innerHTML = `<img src="${lane.zombieImg}" alt="僵尸">`;
+                zombieDiv.onclick = function(e) {
+                    e.stopPropagation();
+                    const idx = parseInt(e.currentTarget.dataset.laneIndex, 10);
+                    zombieAdvance(idx);
+                };
+                const hpBar = document.createElement('div');
+                hpBar.className = 'hp-bar';
+                for (let h = 0; h < MAX_HP; h++) {
+                    const seg = document.createElement('div');
+                    seg.className = `hp-segment ${h >= lane.zombieHP ? 'empty' : ''}`;
+                    hpBar.appendChild(seg);
+                }
+                zombieDiv.appendChild(hpBar);
+                laneEl.appendChild(zombieDiv);
+            }
+
+            board.appendChild(laneEl);
+        }
+    }
+
+    function plantAttack(index) {
+        const lane = laneData[index];
+        if (lane.isZombieDead || lane.isPlantEaten) return;
+
+        const laneEl = board.querySelector(`.lane[data-lane-index="${index}"]`);
+        if (!laneEl) return;
+        const zombieEl = laneEl.querySelector('.zombie');
+        const plantEl = laneEl.querySelector('.plant');
+        if (!zombieEl || !plantEl) return;
+
+        const pea = document.createElement('div');
+        pea.className = 'pea';
+        const laneRect = laneEl.getBoundingClientRect();
+        const plantRect = plantEl.getBoundingClientRect();
+        const zombieRect = zombieEl.getBoundingClientRect();
+        const startX = plantRect.right - laneRect.left - 15;
+        const endX = zombieRect.left - laneRect.left - 15;
+        pea.style.left = startX + 'px';
+        pea.style.top = '50%';
+        pea.style.transform = 'translateY(-50%)';
+        laneEl.appendChild(pea);
+
+        const laneIndex = index;
+        pea.animate([
+            { transform: 'translateY(-50%) translateX(0)' },
+            { transform: `translateY(-50%) translateX(${endX - startX}px)` }
+        ], { duration: 380, easing: 'linear' }).onfinish = () => {
+            pea.remove();
+            const L = laneData[laneIndex];
+            if (!L) return;
+            if (L.zombiePos < MAX_POS) {
+                L.zombiePos++;
+            } else {
+                L.zombieHP--;
+                if (L.zombieHP <= 0) L.isZombieDead = true;
+            }
+            save();
+            render();
+        };
+    }
+
+    function zombieAdvance(index) {
+        const lane = laneData[index];
+        if (lane.isZombieDead || lane.isPlantEaten) return;
+
+        lane.zombiePos--;
+        if (lane.zombiePos < 0) lane.zombiePos = 0;
+        if (lane.zombiePos <= 0) lane.isPlantEaten = true;
+        save();
+        render();
+    }
+
+    (function init() {
+        document.querySelectorAll('.btn-lane').forEach(btn => {
+            btn.onclick = () => setLanes(parseInt(btn.getAttribute('data-lanes'), 10));
+        });
+        if (!loadSaved()) initLanes(5);
+        render();
+        updateLaneButtons();
+    })();
+</script>
+</body>
+</html>
